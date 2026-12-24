@@ -1,19 +1,157 @@
-<html>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>SuperCars Club</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #1a1a1a; color: #fff; margin: 0; padding: 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; background: #2a2a2a; padding: 15px 30px; border-radius: 10px; }
+    button { background: #e50914; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+    button:hover { background: #b80710; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-top: 25px; }
+    .card { background: #2a2a2a; padding: 20px; border-radius: 10px; border: 1px solid #3a3a3a; }
+    #add-car-section, #exclusive { display: none; background: #2a2a2a; padding: 20px; border-radius: 10px; margin-top: 25px; }
+    #exclusive { background: #ffcc00; color: #1a1a1a; }
+  </style>
+</head>
 <body>
-<table style="height:100%" border=1>
-    <tr>
-        <td style="width:20vw">
-            <ul> 
-                <li> <a href ="index.html">Главная страница </a> </li>
-                <li> <a href ="bootstrap.html">Bootstrap </a> </li>
-                <li> <a href ="flutter.html">Flutter </a> </li>
-                <li> <a href ="flex.html">Flex </a> </li>
-                <li> <a href="gun.html">Оружие </a></li>
-            </ul>
-        </td>
-        <td style="width:80vw">Главная страница</td>
-    </tr>    
-</table>
+  <header>
+    <h1>🚗 SuperCars Club</h1>
+    <div id="auth-section">
+      <button id="login-btn">Войти через Google</button>
+      <button id="github-login-btn" style="background: #24292e; margin-left: 10px;">Войти через GitHub</button>
+      <div id="user-info" style="display: none;">
+        <span>Привет, <strong id="username"></strong>! </span>
+        <button id="logout-btn" style="background: #444;">Выйти</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <h2>Каталог суперкаров</h2>
+    <div class="grid">
+      <!-- Неприкасаемые оригинальные машины -->
+      <div class="card">
+        <h3>Porsche 911 GT3</h3>
+        <p>Атмосферный оппозитный двигатель, эталонная управляемость на треке.</p>
+      </div>
+      <div class="card">
+        <h3>Tesla Model S Plaid</h3>
+        <p>Электрическая ракета с мощностью 1020 л.с. и невероятной динамикой.</p>
+      </div>
+    </div>
+
+    <div id="add-car-section">
+      <h3>Добавить суперкар в клуб</h3>
+      <form id="add-car-form" style="display: flex; flex-direction: column; gap: 10px; max-width: 400px;">
+        <input type="text" id="car-name" placeholder="Название (например, Ferrari F40)" required style="padding: 10px; background: #1a1a1a; color: white; border: 1px solid #444; border-radius: 5px;">
+        <textarea id="car-desc" placeholder="Описание автомобиля" required style="padding: 10px; background: #1a1a1a; color: white; border: 1px solid #444; border-radius: 5px;"></textarea>
+        <button type="submit">Опубликовать</button>
+      </form>
+    </div>
+
+    <div id="exclusive">
+      <h2>🔥 Секретный тест-драйв только для участников!</h2>
+      <p>Вы разблокировали закрытый обзор на <strong>Ferrari Daytona SP3</strong>.</p>
+    </div>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+    import { getAuth, signInWithPopup, GoogleAuthProvider, GithubAuthProvider, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+    import { getDatabase, ref, push, set, onValue, remove } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
+  
+    const firebaseConfig = {
+      apiKey: "AIzaSyBzf1HC2V3fMCie76T63wKTwRaYgF-HRV4",
+      authDomain: "dedmokrota.firebaseapp.com",
+      databaseURL: "https://dedmokrota-default-rtdb.firebaseio.com",
+      projectId: "dedmokrota",
+      storageBucket: "dedmokrota.firebasestorage.app",
+      messagingSenderId: "328168126717",
+      appId: "1:328168126717:web:2658c909874644e70a6694",
+      measurementId: "G-31F0RLQ0XJ"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const database = getDatabase(app);
+    
+    const googleProvider = new GoogleAuthProvider();
+    const githubProvider = new GithubAuthProvider();
+
+    const loginBtn = document.getElementById("login-btn");
+    const githubLoginBtn = document.getElementById("github-login-btn");
+    const logoutBtn = document.getElementById("logout-btn");
+    const userInfo = document.getElementById("user-info");
+    const username = document.getElementById("username");
+    const exclusiveBlock = document.getElementById("exclusive");
+    const addCarSection = document.getElementById("add-car-section");
+    const addCarForm = document.getElementById("add-car-form");
+    const carsGrid = document.querySelector(".grid");
+
+    let currentCars = {};
+
+    loginBtn.addEventListener("click", () => signInWithPopup(auth, googleProvider).catch(console.error));
+    githubLoginBtn.addEventListener("click", () => signInWithPopup(auth, githubProvider).catch(console.error));
+    logoutBtn.addEventListener("click", () => signOut(auth).catch(console.error));
+
+    onAuthStateChanged(auth, (user) => {
+      const isLoggedIn = !!user;
+      loginBtn.style.display = isLoggedIn ? "none" : "inline-block";
+      githubLoginBtn.style.display = isLoggedIn ? "none" : "inline-block";
+      userInfo.style.display = isLoggedIn ? "block" : "none";
+      exclusiveBlock.style.display = isLoggedIn ? "block" : "none";
+      addCarSection.style.display = isLoggedIn ? "block" : "none";
+      if (user) username.textContent = user.displayName || "Автолюбитель";
+      updateGrid();
+    });
+
+    onValue(ref(database, 'cars'), (snapshot) => {
+      currentCars = snapshot.val() || {};
+      updateGrid();
+    });
+
+    function updateGrid() {
+      document.querySelectorAll(".dynamic-card").forEach(card => card.remove());
+
+      Object.keys(currentCars).forEach((key) => {
+        const car = currentCars[key];
+        const isOwner = auth.currentUser && auth.currentUser.uid === car.addedBy;
+        const card = document.createElement("div");
+        card.className = "card dynamic-card";
+        card.innerHTML = `
+          <h3>${escapeHtml(car.name)}</h3>
+          <p>${escapeHtml(car.description)}</p>
+          ${isOwner ? `<button class="delete-btn" data-id="${key}" style="background:#555; margin-top:10px; font-size:12px; padding:5px 10px;">Удалить</button>` : ""}
+        `;
+        carsGrid.appendChild(card);
+      });
+    }
+
+    addCarForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("car-name").value;
+      const desc = document.getElementById("car-desc").value;
+      const newCarRef = push(ref(database, 'cars'));
+      set(newCarRef, {
+        name,
+        description: desc,
+        addedBy: auth.currentUser ? auth.currentUser.uid : "Anonymous"
+      }).then(() => addCarForm.reset()).catch(console.error);
+    });
+
+    carsGrid.addEventListener("click", (e) => {
+      if (e.target.classList.contains("delete-btn")) {
+        const carId = e.target.dataset.id;
+        remove(ref(database, `cars/${carId}`)).catch(console.error);
+      }
+    });
+
+    function escapeHtml(text) {
+      const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+      return String(text).replace(/[&<>"']/g, m => map[m]);
+    }
+  </script>
 </body>
 </html>
 
