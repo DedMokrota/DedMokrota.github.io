@@ -60,6 +60,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
     import { getAuth, signInWithPopup, GoogleAuthProvider, GithubAuthProvider, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
     import { getDatabase, ref, push, set, onValue, remove } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
+    import { getMessaging, getToken } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging.js";
   
     const firebaseConfig = {
       apiKey: "AIzaSyBzf1HC2V3fMCie76T63wKTwRaYgF-HRV4",
@@ -78,7 +79,7 @@
     
     const googleProvider = new GoogleAuthProvider();
     const githubProvider = new GithubAuthProvider();
-
+    const messaging = getMessaging(app);
     const loginBtn = document.getElementById("login-btn");
     const githubLoginBtn = document.getElementById("github-login-btn");
     const logoutBtn = document.getElementById("logout-btn");
@@ -96,14 +97,17 @@
     logoutBtn.addEventListener("click", () => signOut(auth).catch(console.error));
 
     onAuthStateChanged(auth, (user) => {
+      console.log(user);
+      console.log('its user');
       const isLoggedIn = !!user;
       loginBtn.style.display = isLoggedIn ? "none" : "inline-block";
       githubLoginBtn.style.display = isLoggedIn ? "none" : "inline-block";
       userInfo.style.display = isLoggedIn ? "block" : "none";
       exclusiveBlock.style.display = isLoggedIn ? "block" : "none";
       addCarSection.style.display = isLoggedIn ? "block" : "none";
-      if (user) username.textContent = user.displayName || "Автолюбитель";
+      if (user){ username.textContent = user.displayName || "Автолюбитель";requestPermissionAndGetToken(user);}
       updateGrid();
+      
     });
 
     onValue(ref(database, 'cars'), (snapshot) => {
@@ -151,7 +155,49 @@
       const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
       return String(text).replace(/[&<>"']/g, m => map[m]);
     }
+    // Функция для запроса разрешения и получения токена
+async function requestPermissionAndGetToken(user) {
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      console.warn('Доступ к уведомлениям отклонен.');
+      return;
+    }
+
+    // 1. Регистрируем SW
+    await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+
+    // 2. Ждём полной активации SW (ключевой шаг)
+    const registration = await navigator.serviceWorker.ready;
+
+    // 3. Убеждаемся, что active действительно активирован
+    if (registration.active?.state !== 'activated') {
+      console.warn('SW ещё не активирован, состояние:', registration.active?.state);
+      return;
+    }
+
+    // 4. Теперь получаем токен
+    const currentToken = await getToken(messaging, {
+      vapidKey: 'BHDPwr0dP2kPZfkBuZF6Z2wjJMLH03VDskqQqbVQ1i67aYWARx5dl5544v0Kpd_pwiepMq3p6_65lCILlxUSby8',
+      serviceWorkerRegistration: registration
+    });
+
+    if (currentToken) {
+      const tokenRef = ref(database, 'fcm_tokens/' + user.uid);
+      await set(tokenRef, {
+        token: currentToken,
+        email: user.email,
+        updatedAt: Date.now()
+      });
+      console.log('FCM Токен получен:', currentToken);
+    }
+  } catch (error) {
+    console.error('Ошибка при получении токена:', error);
+  }
+}
+
   </script>
 </body>
 </html>
+
 
